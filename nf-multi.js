@@ -76,7 +76,11 @@ root.insertAdjacentHTML('beforeend', [
  '</div></div>',
  '<button type="button" class="nfm-undo-reset" id="nfmUndoReset" hidden>↩️ Desfazer reset</button>'
 ].join(''));
-(function () { var b = $('nfmResetBtn'); var dock = $('nfmDock'); if (b && dock) dock.appendChild(b); })();
+(function () {
+ var b = $('nfmResetBtn'); var dock = $('nfmDock'); if (b && dock) dock.appendChild(b);
+ root.insertAdjacentHTML('beforeend', '<button type="button" class="nfm-dbtn nfm-undo-pill" id="nfmUndoBtn" title="Desfazer (Ctrl+Z)"><span class="nfm-undo-ico">↩️</span><span class="nfm-undo-txt">Desfazer</span><kbd>Ctrl+Z</kbd></button><button type="button" class="nfm-dbtn nfm-redo-pill" id="nfmRedoBtn" title="Refazer (Ctrl+Y)"><span class="nfm-undo-ico">↪️</span><span class="nfm-undo-txt">Refazer</span><kbd>Ctrl+Y</kbd></button>');
+ if (dock) { dock.appendChild($('nfmUndoBtn')); dock.appendChild($('nfmRedoBtn')); }
+})();
 var recadoIdx = Math.floor(Math.random() * LOVE.length);
 function setRecado() { $('nfmRecado').textContent = '“' + LOVE[recadoIdx] + '”'; }
 setRecado(); $('nfmRecadoNext').onclick = function () { recadoIdx = (recadoIdx + 1) % LOVE.length; setRecado(); };
@@ -136,7 +140,7 @@ window.addEventListener('click', function (e) {
    if (Object.prototype.hasOwnProperty.call(ICON_BY_Y, ky) && src.indexOf(ICON_BY_Y[ky]) !== -1) {
      var k = +ky;
      document.documentElement.classList.remove('nfm-panel-closed');
-     if (k === 600) { panelIsSaves = !panelIsSaves; } else if (k !== 647 && k !== 552) { panelIsSaves = false; userPanelY = k; }
+     if (k === 600) { panelIsSaves = !panelIsSaves; } else { panelIsSaves = false; userPanelY = k; }
      break;
    }
  }
@@ -200,6 +204,7 @@ function mergePlan(baseS, localS, remoteS) {
 /* ------------------------------ transporte MQTT ------------------------------ */
 var client = null, roomId = null, status = 'closed', connected = false, gotRetained = false, partner = null;
 var rev = 0, basePlan = null, seededByMe = false, lastSelfPlan = null, firstRemoteHandled = false, pendingRoomJoin = null, pendingApply = null;
+var undoStack = [], redoStack = [], lastCapturePlanSnapshot = null, HIST_MAX = 25;
 var chatArr = [], chatSeen = {}, chatPrimed = false, chatOpen = false, chatEmotesOpen = false, chatHideTimer = null, emoteTimer = null, audioCtx = null, lastPresence = 0, lastReplyAt = 0, lastToastAt = 0, timerInit = null, timerPresence = null, timerPartner = null, timerSeed = null, lastQr = '';
 function topics() { var b = 'nfm/v1/' + roomId; return { state: b + '/state', presence: b + '/presence', events: b + '/events' }; }
 function myName() { return profileName || 'Você'; }
@@ -237,11 +242,55 @@ function connect() {
  client.on('error', function () { status = 'offline'; statusUI(); });
  client.on('message', function (tp, payload) { var txt = payload ? payload.toString() : ''; var tt = topics(); if (tp === tt.state) onState(txt); else if (tp === tt.presence) onPresence(txt); else if (tp === tt.events) onEvent(txt); });
 }
-async function seedNow() {
- if (!client || !connected || !roomId) return;
+function stableJson(v) {
+ if (v === null || typeof v !== 'object') return JSON.stringify(v);
+ if (Array.isArray(v)) return '[' + v.map(stableJson).join(',') + ']';
+ return '{' + Object.keys(v).sort().map(function (k) { return JSON.stringify(k) + ':' + stableJson(v[k]); }).join(',') + '}';
+}
+function canonPlan(s) { if (!s) return s; try { return stableJson(typeof s === 'string' ? JSON.parse(s) : s); } catch (e) { return typeof s === 'string' ? s : JSON.stringify(s); } }
+function saveHistory() { try { sessionStorage.setItem('nfm-undo', JSON.stringify(undoStack)); sessionStorage.setItem('nfm-redo', JSON.stringify(redoStack)); sessionStorage.setItem('nfm-lastplan', lastCapturePlanSnapshot || ''); } catch (e) {} }
+function loadHistory() { try { undoStack = JSON.parse(sessionStorage.getItem('nfm-undo') || '[]') || []; redoStack = JSON.parse(sessionStorage.getItem('nfm-redo') || '[]') || []; } catch (e) { undoStack = []; redoStack = []; } lastCapturePlanSnapshot = sessionStorage.getItem('nfm-lastplan') || null; }
+function histRoomGet() { try { return sessionStorage.getItem('nfm-hist-room') || ''; } catch (e) { return ''; } }
+function histRoomSet(id) { try { sessionStorage.setItem('nfm-hist-room', id || ''); } catch (e) {} }
+function clearHistory() { undoStack = []; redoStack = []; lastCapturePlanSnapshot = null; histRoomSet(roomId || ''); saveHistory(); updateUndoUI(); }
+function updateUndoUI() {
+ var u = $('nfmUndoBtn'), r = $('nfmRedoBtn');
+ if (u) { u.classList.toggle('is-off', !undoStack.length); u.title = undoStack.length ? ('Desfazer (Ctrl+Z) · ' + undoStack.length + (undoStack.length > 1 ? ' passos' : ' passo') + ' para voltar') : 'Desfazer (Ctrl+Z)'; }
+ if (r) { r.classList.toggle('is-off', !redoStack.length); r.title = redoStack.length ? 'Refazer (Ctrl+Y)' : 'Refazer (Ctrl+Y)'; }
+}
+async function restorePlan(plan, msg, pool) {
+ plan = canonPlan(plan);
+ lastCapturePlanSnapshot = plan; histRoomSet(roomId || ''); saveHistory(); updateUndoUI();
+ if (roomId) publishState(plan, true);
+ await applyPlan(plan);
+ basePlan = plan; lastSelfPlan = plan;
+ if (msg) { toast(msg, 'love'); burst(12, pool || ['✨', '💛', '💫']); }
+}
+async function undoNow() {
+ if (busy) { toast('Calma que tô terminando uma coisinha... ⏳'); return; }
+ if (!undoStack.length) { toast('Nada para desfazer por aqui. 🤷'); return; }
+ var raw = await capturePlan(); if (!raw) { toast('Não consegui ler o plano agora. 😕'); return; }
+ var cur = canonPlan(raw), prev;
+ if (lastCapturePlanSnapshot && cur !== lastCapturePlanSnapshot) { prev = lastCapturePlanSnapshot; redoStack.push(cur); }
+ else { prev = undoStack.pop(); if (!prev) { updateUndoUI(); return; } redoStack.push(cur); }
+ if (redoStack.length > HIST_MAX) redoStack.shift();
+ await restorePlan(prev, 'Prontinho, desfeito! ↩️✨');
+}
+async function redoNow() {
+ if (busy) { toast('Calma que tô terminando uma coisinha... ⏳'); return; }
+ if (!redoStack.length) { toast('Nada para refazer por aqui. 🤷'); return; }
+ var raw = await capturePlan(); if (!raw) { toast('Não consegui ler o plano agora. 😕'); return; }
+ var cur = canonPlan(raw);
+ var next = redoStack.pop();
+ undoStack.push(cur); if (undoStack.length > HIST_MAX) undoStack.shift();
+ await restorePlan(next, 'Refeito! ↪️✨');
+}
+async function seedNow() { if (!client || !connected || !roomId) return;
  if (!seededByMe) { clearTimeout(timerSeed); timerSeed = setTimeout(function () { if (connected && !gotRetained) seedNow(); }, 3000); return; }
- var cur = await capturePlan();
- if (!cur) { clearTimeout(timerSeed); timerSeed = setTimeout(function () { if (connected && !gotRetained) seedNow(); }, 900); return; }
+ var rawCur = await capturePlan();
+ if (!rawCur) { clearTimeout(timerSeed); timerSeed = setTimeout(function () { if (connected && !gotRetained) seedNow(); }, 900); return; }
+ var cur = canonPlan(rawCur);
+ if (lastCapturePlanSnapshot === null) { lastCapturePlanSnapshot = cur; saveHistory(); updateUndoUI(); }
  basePlan = cur; publishState(cur, true);
 }
 function startTimers() {
@@ -292,25 +341,33 @@ async function handleRemotePlan(remote) {
  if (!remote || !remote.plan) return;
  if (busy) { pendingRemote = remote; return; }
  var who = clean(remote.byName, 24) || 'Amor';
+ var rp = canonPlan(remote.plan);
  if (!firstRemoteHandled) {
    firstRemoteHandled = true;
    if (!seededByMe) { // quem entrou na sala aceita o plano do amor
-     var cur0 = await capturePlan(); basePlan = cur0 || remote.plan;
-     if (remote.plan !== cur0) { await applyPlan(remote.plan); basePlan = remote.plan; toast('💛 Plano do casal carregado!', 'love'); }
+     var cur0raw = await capturePlan();
+     var cur0 = cur0raw ? canonPlan(cur0raw) : null;
+     basePlan = cur0 || rp;
+     if (rp !== cur0) {
+       await applyPlan(rp); basePlan = rp;
+       lastCapturePlanSnapshot = rp; undoStack = []; redoStack = []; saveHistory(); updateUndoUI();
+       toast('💛 Plano do casal carregado!', 'love');
+     } else { lastCapturePlanSnapshot = rp; saveHistory(); updateUndoUI(); }
      return;
-   } else { var curS = await capturePlan(); basePlan = curS || basePlan; }
+   } else { var curS = await capturePlan(); basePlan = curS ? canonPlan(curS) : basePlan; }
  }
- if (remote.plan === basePlan) return;
- var cur = await capturePlan(); if (cur === null) { pendingRemote = remote; return; }
+ if (rp === basePlan) return;
+ var curRaw = await capturePlan(); if (curRaw === null) { pendingRemote = remote; return; }
+ var cur = canonPlan(curRaw);
  if (cur === basePlan) {
-   await applyPlan(remote.plan); basePlan = remote.plan; statusUI();
+   await applyPlan(rp); basePlan = rp; lastCapturePlanSnapshot = rp; saveHistory(); updateUndoUI();
    if (Date.now() - lastToastAt > 4500) { toast('💛 Plano atualizado por ' + who + '.', 'love'); lastToastAt = Date.now(); }
    return;
  }
- var merged = mergePlan(basePlan, cur, remote.plan);
+ var merged = canonPlan(mergePlan(basePlan, cur, rp));
  if (merged !== cur) await applyPlan(merged);
- basePlan = merged;
- if (merged !== remote.plan) publishState(merged, true);
+ basePlan = merged; lastCapturePlanSnapshot = merged; saveHistory(); updateUndoUI();
+ if (merged !== rp) publishState(merged, true);
  toast('💛 ' + who + ' estava editando junto — juntamos as mudanças de vocês!', 'love'); burst(8); lastToastAt = Date.now();
 }
 
@@ -446,20 +503,37 @@ setInterval(decorateSideMenu, 500);
 decorateSideMenu();
 
 var dirtyTimer = null;
-function markDirty() { if (!roomId || splashOpen || busy) return; clearTimeout(dirtyTimer); dirtyTimer = setTimeout(localChanged, 650); }
+function markDirty() { if (splashOpen || busy) return; clearTimeout(dirtyTimer); dirtyTimer = setTimeout(localChanged, 650); }
 async function localChanged() {
- if (!roomId || busy || splashOpen) return;
- var cur = await capturePlan(); if (!cur) return;
+ if (busy || splashOpen) return;
+ var raw = await capturePlan(); if (!raw) return;
+ var cur = canonPlan(raw);
+ if (lastCapturePlanSnapshot === null) { lastCapturePlanSnapshot = cur; saveHistory(); updateUndoUI(); }
+ else if (cur !== lastCapturePlanSnapshot) {
+   undoStack.push(lastCapturePlanSnapshot); if (undoStack.length > HIST_MAX) undoStack.shift();
+   redoStack = []; lastCapturePlanSnapshot = cur; saveHistory(); updateUndoUI();
+ }
+ if (!roomId) return;
  if (cur === basePlan) return;
  if (basePlan === null) basePlan = cur;
  basePlan = cur; publishState(cur, true);
 }
 ['pointerup', 'keydown', 'input', 'change'].forEach(function (ev) {
- window.addEventListener(ev, function (e) { if (e.target && e.target.closest && e.target.closest('#nfm-root')) return; markDirty(); }, true);
+ window.addEventListener(ev, function (e) {
+   var t = e.target; if (!t || !t.closest) return;
+   if (t.closest('#nfm-root')) return;
+   var inPanel = !!(t.closest('.nfm-toolbar') || t.closest('.nfm-catalog') || t.closest('.nfm-plain-panel'));
+   if (inPanel && !(ev === 'change' && t.tagName === 'SELECT')) return; // nos painéis, só mudanças de <select> contam (fazenda, estação, estufa...)
+   var tag = (t.tagName || '').toLowerCase();
+   if (tag === 'input' || tag === 'textarea' || t.isContentEditable) return;
+   if (e.ctrlKey || e.metaKey || e.altKey) return;
+   markDirty();
+ }, true);
 });
 function joinRoom(id, seedCurrent) {
  id = String(id || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 48); if (!id) return;
  if (client) { try { client.end(true); } catch (e) {} }
+ if (histRoomGet() !== id) { undoStack = []; redoStack = []; lastCapturePlanSnapshot = null; saveHistory(); histRoomSet(id); updateUndoUI(); }
  roomId = id; partner = null; basePlan = null; lastSelfPlan = null; firstRemoteHandled = false; gotRetained = false; seededByMe = !!seedCurrent; rev = 0; lastQr = ''; status = 'closed';
  try { sessionStorage.setItem('nfm-room', id); } catch (e) {}
  setUrlRoom(id); connect(); updateShareUI();
@@ -469,6 +543,7 @@ function leaveRoom() {
  try { if (client) { sendPresence(true); var t = topics(); client.publish(t.presence, JSON.stringify({ id: me, name: myName(), ts: Date.now(), off: true }), { qos: 0, retain: false }); setTimeout(function () { try { client.end(true); } catch (e) {} }, 150); } } catch (e) {}
  client = null; roomId = null; partner = null; connected = false; status = 'closed'; basePlan = null; lastSelfPlan = null; seededByMe = false;
  try { sessionStorage.removeItem('nfm-room'); } catch (e) {}
+ undoStack = []; redoStack = []; lastCapturePlanSnapshot = null; histRoomSet(''); saveHistory(); updateUndoUI();
  setUrlRoom(null); statusUI(); updateShareUI(); toast('Você saiu da sala. O plano continua salvo aqui. 💾');
 }
 
@@ -613,13 +688,12 @@ async function doResetMap() {
    { type: 'building', name: 'farmhouse', x: 59, y: 8, items: [] },
    { type: 'building', name: 'mailbox', x: 68, y: 15 }
  ], specialStates: special };
- var defStr = JSON.stringify(def);
- try { localStorage.setItem('nfm-undo-reset', JSON.stringify({ ts: Date.now(), plan: cur })); } catch (e2) {}
+ var defStr = canonPlan(def);
+ var curC = canonPlan(cur);
+ try { localStorage.setItem('nfm-undo-reset', JSON.stringify({ ts: Date.now(), plan: curC })); } catch (e2) {}
+ undoStack.push(curC); if (undoStack.length > HIST_MAX) undoStack.shift(); redoStack = []; saveHistory();
  closeModal('nfmResetModal');
- if (roomId) publishState(defStr, true);
- await applyPlan(defStr);
- basePlan = defStr; lastSelfPlan = defStr;
- burst(18, ['💖', '✨', '💕', '🌸', '💛']); toast('Mapa resetadinho, novinho em folha! 💖✨', 'love');
+ await restorePlan(defStr, 'Mapa resetadinho, novinho em folha! 💖✨', ['💖', '✨', '💕', '🌸', '💛']);
  showUndoReset();
 }
 async function undoResetMap() {
@@ -627,11 +701,18 @@ async function undoResetMap() {
  if (!rb || !rb.plan) { hideUndoReset(); return; }
  if (busy) { toast('Calma que tô terminando uma coisinha... ⏳'); return; }
  hideUndoReset(); try { localStorage.removeItem('nfm-undo-reset'); } catch (e2) {}
- if (roomId) publishState(rb.plan, true);
- await applyPlan(rb.plan);
- basePlan = rb.plan; lastSelfPlan = rb.plan;
- burst(12, ['💖', '✨', '💛']); toast('Prontinho, o mapinha voltou! 💖', 'love');
+ var rawNow = await capturePlan(); if (rawNow) { undoStack.push(canonPlan(rawNow)); if (undoStack.length > HIST_MAX) undoStack.shift(); redoStack = []; }
+ await restorePlan(canonPlan(rb.plan), 'Prontinho, o mapinha voltou! 💖', ['💖', '✨', '💛']);
 }
+$('nfmUndoBtn').onclick = function (e) { e.preventDefault(); undoNow(); };
+$('nfmRedoBtn').onclick = function (e) { e.preventDefault(); redoNow(); };
+window.addEventListener('keydown', function (e) {
+ var mod = e.ctrlKey || e.metaKey; if (!mod || e.altKey) return;
+ var k = (e.key || '').toLowerCase(); var t = e.target || {}, tag = (t.tagName || '').toLowerCase();
+ if (tag === 'input' || tag === 'textarea' || t.isContentEditable) return;
+ if (k === 'z' && !e.shiftKey) { e.preventDefault(); e.stopPropagation(); undoNow(); }
+ else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); e.stopPropagation(); redoNow(); }
+}, true);
 $('nfmResetBtn').onclick = function (e) { e.preventDefault(); if (chatOpen) closeChat(); openModal('nfmResetModal'); };
 $('nfmResetConfirm').onclick = function (e) { e.preventDefault(); doResetMap(); };
 $('nfmUndoReset').onclick = function (e) { e.preventDefault(); undoResetMap(); };
@@ -645,6 +726,11 @@ function boot() {
  // se a sala já estava na URL e o usuário não interage com o splash, fecha sozinho em 11s e entra
  if (p) { setTimeout(function () { if (splashOpen) closeSplash(); }, 12000); }
  if (splashAlreadyDone()) { skipSplash(); onSplashDone(); }
+ loadHistory(); updateUndoUI();
+ (function ensureBaseline(tries) {
+   if (lastCapturePlanSnapshot || busy || tries > 8) return;
+   localChanged().then(function () { if (!lastCapturePlanSnapshot) setTimeout(function () { ensureBaseline((tries || 0) + 1); }, 1400); });
+ })(0);
  try {
    var rb = JSON.parse(localStorage.getItem('nfm-undo-reset') || 'null');
    if (rb && rb.plan && rb.ts && (Date.now() - rb.ts) < 600000) showUndoReset();
@@ -656,7 +742,8 @@ window.NFM = {
  sendChat: sendChatText, openChat: openChat, closeChat: closeChat, openShare: openShare,
  splashVisible: splashVisible, closeSplash: closeSplash, sendEvent: sendEvent,
  getRoomId: function () { return roomId; }, getStatus: function () { return status; }, getPartner: function () { return partner; },
- getChat: function () { return clone(chatArr); }, getBasePlan: function () { return basePlan; }
+ getChat: function () { return clone(chatArr); }, getBasePlan: function () { return basePlan; },
+ undo: undoNow, redo: redoNow, canUndo: function () { return undoStack.length; }, canRedo: function () { return redoStack.length; }
 };
 boot();
 })();

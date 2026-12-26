@@ -243,3 +243,30 @@ html.nfm-panel-closed .nfm-plain-panel { display: none !important; }
 .nfm-plain-panel button.bg-red-400 { background: linear-gradient(#ffb3a8, #f08d7d) !important; color: #4a160f !important; }
 .nfm-plain-panel button.bg-gray-400, .nfm-plain-panel button.bg-gray-300 { background: linear-gradient(#f3e3c3, #e3cda2) !important; color: #4a3117 !important; }
 .nfm-plain-panel input[type="range"] { accent-color: #e0a800 !important; }
+
+/* ======================= ↩️ Desfazer / ↪️ Refazer (Ctrl+Z / Ctrl+Y) ======================= */
+#nfm-root .nfm-undo-pill, #nfm-root .nfm-redo-pill {
+    width: auto !important; height: 38px; padding: 0 12px 0 10px; gap: 6px;
+    display: inline-flex !important; flex-direction: row !important; align-items: center; justify-content: center;
+    border-radius: 999px !important; font-size: 12.5px !important; font-weight: 900 !important;
+    font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif !important;
+    transition: transform .1s ease, filter .12s ease, opacity .15s ease;
+}
+#nfm-root .nfm-undo-pill { border: 2px solid #3f8f5c !important; background: linear-gradient(180deg, #e9fbef 0%, #b9ecc8 55%, #93dcab 100%) !important; color: #1f462c !important; box-shadow: 0 0 0 2px #fff6e2, 0 4px 0 #3f8f5c, 0 8px 18px rgba(0,0,0,.32) !important; }
+#nfm-root .nfm-redo-pill { border: 2px solid #4f7fb0 !important; background: linear-gradient(180deg, #eef6ff 0%, #c3dcf7 55%, #a3c8ef 100%) !important; color: #1c3654 !important; box-shadow: 0 0 0 2px #fff6e2, 0 4px 0 #4f7fb0, 0 8px 18px rgba(0,0,0,.32) !important; height: 34px; padding: 0 11px 0 9px; }
+#nfm-root .nfm-undo-pill:hover, #nfm-root .nfm-redo-pill:hover { transform: translateY(-1px); filter: brightness(1.03); }
+#nfm-root .nfm-undo-pill:active, #nfm-root .nfm-redo-pill:active { transform: translateY(2px); }
+#nfm-root .nfm-undo-pill.is-off, #nfm-root .nfm-redo-pill.is-off { opacity: .45; filter: saturate(.6); }
+#nfm-root .nfm-undo-ico { font-size: 15px; line-height: 1; }
+#nfm-root .nfm-undo-txt { line-height: 1; white-space: nowrap; }
+#nfm-root .nfm-undo-pill kbd, #nfm-root .nfm-redo-pill kbd {
+    font-family: 'VT323', 'Courier New', monospace; font-size: 14px; line-height: 1;
+    background: rgba(255,255,255,.7); border: 1px solid rgba(40, 60, 40, .35); border-bottom-width: 2px;
+    border-radius: 6px; padding: 2px 5px 1px; color: inherit;
+}
+@media (max-width: 900px) {
+    #nfm-root .nfm-undo-pill, #nfm-root .nfm-redo-pill { width: 42px !important; height: 42px; padding: 0 !important; border-radius: 13px !important; }
+    #nfm-root .nfm-undo-pill kbd, #nfm-root .nfm-redo-pill kbd, #nfm-root .nfm-undo-pill .nfm-undo-txt, #nfm-root .nfm-redo-pill .nfm-undo-txt { display: none; }
+}
+html.nfm-mobile #nfm-root .nfm-undo-pill, html.nfm-mobile #nfm-root .nfm-redo-pill { width: 42px !important; height: 42px; padding: 0 !important; border-radius: 13px !important; }
+html.nfm-mobile #nfm-root .nfm-undo-pill kbd, html.nfm-mobile #nfm-root .nfm-redo-pill kbd, html.nfm-mobile #nfm-root .nfm-undo-pill .nfm-undo-txt, html.nfm-mobile #nfm-root .nfm-redo-pill .nfm-undo-txt { display: none; }
