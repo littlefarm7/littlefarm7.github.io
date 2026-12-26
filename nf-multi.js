@@ -120,8 +120,8 @@ window.addEventListener('click', function (e) {
  for (var ky in ICON_BY_Y) {
    if (Object.prototype.hasOwnProperty.call(ICON_BY_Y, ky) && src.indexOf(ICON_BY_Y[ky]) !== -1) {
      var k = +ky;
-     if (k !== 600 && k !== 647 && k !== 552) document.documentElement.classList.remove('nfm-panel-closed');
-     if (k === 600) { panelIsSaves = !panelIsSaves; } else if (k !== 647) { panelIsSaves = false; userPanelY = k; }
+     document.documentElement.classList.remove('nfm-panel-closed');
+     if (k === 600) { panelIsSaves = !panelIsSaves; } else if (k !== 647 && k !== 552) { panelIsSaves = false; userPanelY = k; }
      break;
    }
  }
@@ -346,7 +346,14 @@ function decorateSideMenu() {
    var found = findCatalogPanel();
    if (found && closed) { found = null; }
    if (tb) { var wrap = tb.parentElement; if (wrap && wrap !== document.body && found && wrap.contains(found.panel)) wrap.classList.add('nfm-sidewrap'); }
-   if (!found) { if (!closed) document.querySelectorAll('.nfm-catalog').forEach(function (old) { old.classList.remove('nfm-catalog'); }); return; }
+   if (!found) {
+     if (!closed) {
+       document.querySelectorAll('.nfm-cat-head').forEach(function (h) { if (h.parentNode) h.parentNode.removeChild(h); });
+       document.querySelectorAll('.nfm-catalog').forEach(function (old) { old.classList.remove('nfm-catalog'); });
+       document.querySelectorAll('.nfm-sidewrap').forEach(function (old) { old.classList.remove('nfm-sidewrap'); });
+     }
+     return;
+   }
    document.querySelectorAll('.nfm-catalog').forEach(function (old) { if (old !== found.panel) old.classList.remove('nfm-catalog'); });
    var panel = found.panel, inp = found.input;
    if (!panel.classList.contains('nfm-catalog')) panel.classList.add('nfm-catalog');
