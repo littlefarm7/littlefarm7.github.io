@@ -106,7 +106,7 @@ function findIcon(y) {
  var imgs = document.querySelectorAll('img');
  for (var i = 0; i < imgs.length; i++) {
    var im = imgs[i], src = im.getAttribute('src') || '';
-   if (src.indexOf(key) !== -1 && im.getBoundingClientRect().x > window.innerWidth - 90) return im;
+   if (src.indexOf(key) !== -1 && im.getBoundingClientRect().width > 0) return im;
  }
  return null;
 }
@@ -114,14 +114,16 @@ function clickToolbar(y) { var el = findIcon(y); if (el) { try { el.click(); } c
 // rastreia qual painel o usuário estava vendo (para restaurar depois das automações)
 window.addEventListener('click', function (e) {
  if (busy) return;
- var t = e.target; if (!t || !t.closest) return;
- if (t.closest('#nfm-root')) return;
- var r = t.getBoundingClientRect ? t.getBoundingClientRect() : null;
- if (r && r.left > window.innerWidth - 70 && r.width <= 70 && r.top < 690 && r.top > -1) {
-   var y = Math.round(r.top + r.height / 2); if (y % 48 >= 40 || y % 48 < 8) y = Math.floor(y / 48) * 48 + 24;
-   // aproxima para o centro do ícone da barra (25 + 48k)
-   var k = Math.max(0, Math.min(13, Math.round((y - 25) / 48))); var cy = 25 + 48 * k;
-   if (k === 12) panelIsSaves = !panelIsSaves; else { panelIsSaves = false; if (k !== 13) userPanelY = cy; }
+ var t = e.target; if (!t || !t.closest || t.closest('#nfm-root')) return;
+ var im = t.tagName === 'IMG' ? t : (t.querySelector ? t.querySelector('img') : null);
+ if (!im) return; var src = im.getAttribute('src') || '';
+ for (var ky in ICON_BY_Y) {
+   if (Object.prototype.hasOwnProperty.call(ICON_BY_Y, ky) && src.indexOf(ICON_BY_Y[ky]) !== -1) {
+     var k = +ky;
+     if (k !== 600 && k !== 647 && k !== 552) document.documentElement.classList.remove('nfm-panel-closed');
+     if (k === 600) { panelIsSaves = !panelIsSaves; } else if (k !== 647) { panelIsSaves = false; userPanelY = k; }
+     break;
+   }
  }
 }, true);
 async function capturePlan() {
@@ -296,6 +298,97 @@ async function handleRemotePlan(remote) {
  if (merged !== remote.plan) publishState(merged, true);
  toast('💛 ' + who + ' estava editando junto — juntamos as mudanças de vocês!', 'love'); burst(8); lastToastAt = Date.now();
 }
+
+/* ------------------------------ menu lateral perfeitinho ------------------------------ */
+var CAT_META = {
+ building: ['🏡', 'Construções'], path: ['🧱', 'Caminhos e pisos'], fence: ['🪵', 'Cercas e luzes'],
+ machine: ['⚙️', 'Máquinas'], sprinkler: ['💧', 'Aspersores'], crop: ['🌱', 'Cultivos'], fruit: ['🍎', 'Frutas'],
+ tree: ['🌳', 'Árvores e terreno'], furniture: ['🛋️', 'Móveis'], wall: ['🎨', 'Paredes'], floor: ['🟫', 'Pisos'],
+ grass: ['🌿', 'Grama']
+};
+var DIR_KEY = { building: 'robin.png', path: 'cobblestone_path-icon', fence: 'wood_fence-icon', machine: 'hammer.png', sprinkler: 'quality_sprinkler', crop: 'parsnip-icon', fruit: 'apple-icon', tree: 'oak-icon', furniture: 'blue_armchair_down', wall: 'wall-icon', floor: 'floor-icon', grass: 'robin.png' };
+function isMobileLayout() { try { return (window.screen && window.screen.width && window.screen.width < 900) || window.innerWidth < 900; } catch (e) { return false; } }
+function countToolbarIcons(el) {
+ var n = 0; Object.keys(ICON_BY_Y).forEach(function (y) { if (el.querySelector('img[src*="' + ICON_BY_Y[y] + '"]')) n++; }); return n;
+}
+function findCatalogPanel() {
+ var inputs = document.querySelectorAll('input[type="text"]');
+ for (var i = 0; i < inputs.length; i++) {
+   var inp = inputs[i], r = inp.getBoundingClientRect();
+   if (r.width < 80 || r.height < 10 || r.height > 80) continue;
+   if (inp.closest && inp.closest('#nfm-root')) continue;
+   var p = inp.parentElement, fallback = null;
+   for (var d = 0; d < 9 && p && p !== document.body; d++) {
+     var pr = p.getBoundingClientRect();
+     if (pr.width >= 250 && pr.width <= 720 && pr.height >= 150) {
+       if (countToolbarIcons(p) <= 1) { return { panel: p, input: inp }; }
+       if (!fallback) fallback = p;
+     }
+     p = p.parentElement;
+   }
+   if (fallback) return { panel: fallback, input: inp };
+ }
+ return null;
+}
+function findToolbar() {
+ var icons = [];
+ Object.keys(ICON_BY_Y).forEach(function (y) { var el = findIcon(+y); if (el) icons.push(el); });
+ if (icons.length < 8) return null;
+ var common = icons[0];
+ for (var i = 1; i < icons.length; i++) { var ic = icons[i]; while (common && !common.contains(ic)) common = common.parentElement; }
+ return common && common !== document.body ? common : null;
+}
+function decorateSideMenu() {
+ try {
+   if (isMobileLayout()) document.documentElement.classList.add('nfm-mobile'); else document.documentElement.classList.remove('nfm-mobile');
+   var tb = findToolbar(); if (tb && !tb.classList.contains('nfm-toolbar')) tb.classList.add('nfm-toolbar');
+   var closed = document.documentElement.classList.contains('nfm-panel-closed');
+   var found = findCatalogPanel();
+   if (found && closed) { found = null; }
+   if (tb) { var wrap = tb.parentElement; if (wrap && wrap !== document.body && found && wrap.contains(found.panel)) wrap.classList.add('nfm-sidewrap'); }
+   if (!found) { if (!closed) document.querySelectorAll('.nfm-catalog').forEach(function (old) { old.classList.remove('nfm-catalog'); }); return; }
+   document.querySelectorAll('.nfm-catalog').forEach(function (old) { if (old !== found.panel) old.classList.remove('nfm-catalog'); });
+   var panel = found.panel, inp = found.input;
+   if (!panel.classList.contains('nfm-catalog')) panel.classList.add('nfm-catalog');
+   if (inp.placeholder !== 'Buscar item...') inp.placeholder = 'Buscar item...';
+   if (!inp.classList.contains('nfm-search')) inp.classList.add('nfm-search');
+   // título do cabeçalho a partir do primeiro item
+   var firstImg = null, imgs = panel.querySelectorAll('img');
+   for (var k = 0; k < imgs.length; k++) { if ((imgs[k].getAttribute('src') || '').indexOf('/') !== -1) { firstImg = imgs[k]; break; } }
+   var dir = 'building'; if (firstImg) { var m = (firstImg.getAttribute('src') || '').match(/\/([a-z]+)\/[^\/]+$/); if (m && CAT_META[m[1]]) dir = m[1]; }
+   var meta = CAT_META[dir] || ['📦', 'Itens'];
+   var head = panel.querySelector(':scope > .nfm-cat-head');
+   if (!head) {
+     head = document.createElement('div'); head.className = 'nfm-cat-head';
+     head.innerHTML = '<b>' + meta[0] + ' ' + meta[1] + '</b><button type="button" class="nfm-cat-close" title="Fechar">✕</button>';
+     panel.insertBefore(head, panel.firstChild);
+     head.querySelector('.nfm-cat-close').addEventListener('click', function (e) {
+       e.preventDefault(); e.stopPropagation();
+       document.documentElement.classList.add('nfm-panel-closed');
+     });
+   } else {
+     var b = head.querySelector('b'); if (b && b.textContent !== meta[0] + ' ' + meta[1]) b.textContent = meta[0] + ' ' + meta[1];
+   }
+   // títulos (tooltips) nos itens
+   for (var j = 0; j < imgs.length; j++) {
+     var im = imgs[j]; if (im.closest('.nfm-cat-head')) continue;
+     if (im.title) continue;
+     var src = (im.getAttribute('src') || ''); var base = src.split('/').pop().split('?')[0].replace(/\.png$/i, '').replace(/-icon$/, '').replace(/-spring$|-summer$|-fall$|-winter$/i, '').replace(/[_-]+/g, ' ').trim();
+     if (base) im.title = base.charAt(0).toUpperCase() + base.slice(1);
+   }
+ } catch (e) {}
+}
+function findIconByKey(key) {
+ var imgs = document.querySelectorAll('img');
+ for (var i = 0; i < imgs.length; i++) { var src = imgs[i].getAttribute('src') || ''; if (src.indexOf(key) !== -1 && imgs[i].getBoundingClientRect().width > 0) return imgs[i]; }
+ return null;
+}
+var decoTimer = null;
+function scheduleDeco() { if (decoTimer) return; decoTimer = setTimeout(function () { decoTimer = null; decorateSideMenu(); }, 140); }
+try { var mo = new MutationObserver(scheduleDeco); mo.observe(document.body, { childList: true, subtree: true }); } catch (e) {}
+setInterval(decorateSideMenu, 500);
+decorateSideMenu();
+
 var dirtyTimer = null;
 function markDirty() { if (!roomId || splashOpen || busy) return; clearTimeout(dirtyTimer); dirtyTimer = setTimeout(localChanged, 650); }
 async function localChanged() {
