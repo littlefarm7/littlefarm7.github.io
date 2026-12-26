@@ -65,16 +65,31 @@ root.innerHTML = [
 '<div class="nfm-toasts" id="nfmToasts" aria-live="polite"></div><div class="nfm-burst" id="nfmBurst" aria-hidden="true"></div>'
 ].join('');
 document.body.appendChild(root);
+root.insertAdjacentHTML('beforeend', [
+ '<button type="button" class="nfm-dbtn nfm-reset" id="nfmResetBtn" title="Resetar o mapa (tirar tudo que foi colocado)"><span class="nfm-reset-ico">🧹</span><span class="nfm-reset-txt">Resetar 💖</span><i class="nfm-spark s1">✨</i><i class="nfm-spark s2">💖</i></button>',
+ '<div class="nfm-modal" id="nfmResetModal" hidden><div class="nfm-mbg" data-nfm-close="nfmResetModal"></div><div class="nfm-card nfm-reset-card">',
+ '<button type="button" class="nfm-x" data-nfm-close="nfmResetModal">✕</button>',
+ '<div class="nfm-reset-emoji">🧹✨💖</div><h2>Resetar o mapinha?</h2>',
+ '<p>Isso tira <b>tudo que vocês colocaram</b> no mapa e deixa a fazenda novinha em folha (casinha, estufa, caixa de envio e caixinha de correio continuam).</p>',
+ '<p class="nfm-mini">Fica guardado um backuizinho por 10 minutos: se mudar de ideia, aparece um botãozinho <b>↩️ Desfazer reset</b>.</p>',
+ '<div class="nfm-reset-actions"><button type="button" class="nfm-btn ghost" data-nfm-close="nfmResetModal">Deixa quieto 😅</button><button type="button" class="nfm-btn nfm-btn-frill" id="nfmResetConfirm">✨ Resetar tudo 💖</button></div>',
+ '</div></div>',
+ '<button type="button" class="nfm-undo-reset" id="nfmUndoReset" hidden>↩️ Desfazer reset</button>'
+].join(''));
+(function () { var b = $('nfmResetBtn'); var dock = $('nfmDock'); if (b && dock) dock.appendChild(b); })();
 var recadoIdx = Math.floor(Math.random() * LOVE.length);
 function setRecado() { $('nfmRecado').textContent = '“' + LOVE[recadoIdx] + '”'; }
 setRecado(); $('nfmRecadoNext').onclick = function () { recadoIdx = (recadoIdx + 1) % LOVE.length; setRecado(); };
 $('nfmLovetext').textContent = LOVE[Math.floor(Math.random() * LOVE.length)];
 var splashOpen = true, splashTimer = null;
-function closeSplash() {
- if (!splashOpen) return; splashOpen = false; clearTimeout(splashTimer);
+function splashAlreadyDone() { try { return sessionStorage.getItem('nfm-splash-done') === '1'; } catch (e) { return false; } }
+function markSplashDone() { try { sessionStorage.setItem('nfm-splash-done', '1'); } catch (e) {} }
+function skipSplash() { splashOpen = false; var sp = $('nfmSplash'); if (sp) sp.style.display = 'none'; }
+function closeSplash(skipFlag) {
+ if (!splashOpen) return; splashOpen = false; clearTimeout(splashTimer); markSplashDone();
  $('nfmSplash').classList.add('leaving'); burst(12, ['💛', '🌻', '💕', '✨']);
  setTimeout(function () { $('nfmSplash').style.display = 'none'; }, 540);
- onSplashDone();
+ if (!skipFlag) onSplashDone();
 }
 $('nfmSplashGo').onclick = function (e) { e.preventDefault(); e.stopPropagation(); closeSplash(); };
 $('nfmSplash').addEventListener('click', function (e) { if (e.target === $('nfmSplash')) closeSplash(); });
@@ -351,9 +366,11 @@ function decorateSideMenu() {
        document.querySelectorAll('.nfm-cat-head').forEach(function (h) { if (h.parentNode) h.parentNode.removeChild(h); });
        document.querySelectorAll('.nfm-catalog').forEach(function (old) { old.classList.remove('nfm-catalog'); });
        document.querySelectorAll('.nfm-sidewrap').forEach(function (old) { old.classList.remove('nfm-sidewrap'); });
+       decoratePlainPanels(tb);
      }
      return;
    }
+   document.querySelectorAll('.nfm-plain-panel').forEach(function (el) { el.classList.remove('nfm-plain-panel'); var h = el.querySelector(':scope > .nfm-cat-head'); if (h) h.parentNode.removeChild(h); });
    document.querySelectorAll('.nfm-catalog').forEach(function (old) { if (old !== found.panel) old.classList.remove('nfm-catalog'); });
    var panel = found.panel, inp = found.input;
    if (!panel.classList.contains('nfm-catalog')) panel.classList.add('nfm-catalog');
@@ -383,6 +400,38 @@ function decorateSideMenu() {
      var src = (im.getAttribute('src') || ''); var base = src.split('/').pop().split('?')[0].replace(/\.png$/i, '').replace(/-icon$/, '').replace(/-spring$|-summer$|-fall$|-winter$/i, '').replace(/[_-]+/g, ' ').trim();
      if (base) im.title = base.charAt(0).toUpperCase() + base.slice(1);
    }
+ } catch (e) {}
+}
+
+function decoratePlainPanels(tb) {
+ try {
+   if (!tb) return;
+   var wrap = tb.parentElement; if (!wrap || wrap === document.body) return;
+   var kids = [];
+   for (var i = 0; i < wrap.children.length; i++) {
+     var el = wrap.children[i]; if (el === tb) continue;
+     var r = el.getBoundingClientRect(); if (r.width >= 150 && r.height >= 100) kids.push(el);
+   }
+   if (!kids.length) return;
+   document.querySelectorAll('.nfm-plain-panel').forEach(function (old) { if (kids.indexOf(old) === -1) old.classList.remove('nfm-plain-panel'); });
+   kids.forEach(function (panel) {
+     if (!panel.classList.contains('nfm-plain-panel')) panel.classList.add('nfm-plain-panel');
+     var txt = panel.innerText || '';
+     var meta = null;
+     if (txt.indexOf('Save Farm') !== -1 || txt.indexOf('Export Plan') !== -1) meta = ['💾', 'Salvos & Backup'];
+     else if (txt.indexOf('Contact/Donate') !== -1 || txt.indexOf('Patreon') !== -1) meta = ['ℹ️', 'Informações'];
+     else if (txt.indexOf('Farm:') !== -1 || txt.indexOf('Season:') !== -1 || txt.indexOf('Zoom:') !== -1) meta = ['⚙️', 'Configurações'];
+     if (!meta) return;
+     var head = panel.querySelector(':scope > .nfm-cat-head');
+     if (!head) {
+       head = document.createElement('div'); head.className = 'nfm-cat-head';
+       head.innerHTML = '<b>' + meta[0] + ' ' + meta[1] + '</b><button type="button" class="nfm-cat-close" title="Fechar">✕</button>';
+       panel.insertBefore(head, panel.firstChild);
+       head.querySelector('.nfm-cat-close').addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); document.documentElement.classList.add('nfm-panel-closed'); });
+     } else {
+       var b = head.querySelector('b'); if (b) b.textContent = meta[0] + ' ' + meta[1];
+     }
+   });
  } catch (e) {}
 }
 function findIconByKey(key) {
@@ -543,6 +592,50 @@ renderChat();
 function focusOurInput(e) { return e.target && e.target.closest && e.target.closest('#nfm-root'); }
 $('nfmBubble').hidden = true; $('nfmChatDot').hidden = true;
 
+
+/* ------------------------------ resetar o mapa (frufruzeto) ------------------------------ */
+var undoResetTimer = null;
+function showUndoReset() {
+ var el = $('nfmUndoReset'); if (!el) return; el.hidden = false;
+ el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
+ clearTimeout(undoResetTimer); undoResetTimer = setTimeout(function () { el.hidden = true; }, 600000);
+}
+function hideUndoReset() { var el = $('nfmUndoReset'); if (el) el.hidden = true; clearTimeout(undoResetTimer); }
+async function doResetMap() {
+ if (busy) { toast('Calma que tô terminando uma coisinha... ⏳'); return; }
+ var cur = await capturePlan(); if (!cur) { toast('Não consegui ler o plano agora. 😕'); return; }
+ var p = null; try { p = JSON.parse(cur); } catch (e) {}
+ var farm = (p && p.farm) || 'standard';
+ var special = (p && p.specialStates) || { farmhouse: '0', greenhouse: '0' };
+ var def = { farm: farm, items: [
+   { type: 'building', name: 'shipping_bin', x: 71, y: 13 },
+   { type: 'building', name: 'greenhouse', x: 25, y: 6, items: [] },
+   { type: 'building', name: 'farmhouse', x: 59, y: 8, items: [] },
+   { type: 'building', name: 'mailbox', x: 68, y: 15 }
+ ], specialStates: special };
+ var defStr = JSON.stringify(def);
+ try { localStorage.setItem('nfm-undo-reset', JSON.stringify({ ts: Date.now(), plan: cur })); } catch (e2) {}
+ closeModal('nfmResetModal');
+ if (roomId) publishState(defStr, true);
+ await applyPlan(defStr);
+ basePlan = defStr; lastSelfPlan = defStr;
+ burst(18, ['💖', '✨', '💕', '🌸', '💛']); toast('Mapa resetadinho, novinho em folha! 💖✨', 'love');
+ showUndoReset();
+}
+async function undoResetMap() {
+ var rb = null; try { rb = JSON.parse(localStorage.getItem('nfm-undo-reset') || 'null'); } catch (e) {}
+ if (!rb || !rb.plan) { hideUndoReset(); return; }
+ if (busy) { toast('Calma que tô terminando uma coisinha... ⏳'); return; }
+ hideUndoReset(); try { localStorage.removeItem('nfm-undo-reset'); } catch (e2) {}
+ if (roomId) publishState(rb.plan, true);
+ await applyPlan(rb.plan);
+ basePlan = rb.plan; lastSelfPlan = rb.plan;
+ burst(12, ['💖', '✨', '💛']); toast('Prontinho, o mapinha voltou! 💖', 'love');
+}
+$('nfmResetBtn').onclick = function (e) { e.preventDefault(); if (chatOpen) closeChat(); openModal('nfmResetModal'); };
+$('nfmResetConfirm').onclick = function (e) { e.preventDefault(); doResetMap(); };
+$('nfmUndoReset').onclick = function (e) { e.preventDefault(); undoResetMap(); };
+
 /* ------------------------------ início ------------------------------ */
 function boot() {
  var p = roomFromUrl();
@@ -551,6 +644,12 @@ function boot() {
  else if (window.mqtt) { /* solo */ }
  // se a sala já estava na URL e o usuário não interage com o splash, fecha sozinho em 11s e entra
  if (p) { setTimeout(function () { if (splashOpen) closeSplash(); }, 12000); }
+ if (splashAlreadyDone()) { skipSplash(); onSplashDone(); }
+ try {
+   var rb = JSON.parse(localStorage.getItem('nfm-undo-reset') || 'null');
+   if (rb && rb.plan && rb.ts && (Date.now() - rb.ts) < 600000) showUndoReset();
+   else if (rb) localStorage.removeItem('nfm-undo-reset');
+ } catch (e2) {}
 }
 window.NFM = {
  capturePlan: capturePlan, applyPlan: applyPlan, mergePlan: mergePlan, joinRoom: joinRoom, leaveRoom: leaveRoom,

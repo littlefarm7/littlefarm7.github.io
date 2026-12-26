@@ -157,3 +157,89 @@ html.nfm-mobile #nfm-root .nfm-dock { left: 8px !important; bottom: 66px !import
 html.nfm-mobile #nfm-root .nfm-dock .nfm-dbtn { width: 42px !important; height: 42px !important; font-size: 19px !important; }
 html.nfm-mobile #nfm-root .nfm-chat { left: 58px !important; bottom: 66px !important; width: calc(100vw - 68px) !important; }
 html.nfm-panel-closed .nfm-catalog { display: none !important; }
+
+/* ======================= ✨ botão de resetar o mapa (frufruzeto) ======================= */
+#nfm-root .nfm-dock { align-items: flex-start; }
+#nfm-root .nfm-reset {
+    position: relative; width: auto !important; height: 44px; padding: 0 14px 0 11px; gap: 7px;
+    display: inline-flex !important; flex-direction: row !important; align-items: center; justify-content: center;
+    border-radius: 999px !important; border: 2px solid #b5485f !important;
+    background: linear-gradient(180deg, #ffe3ec 0%, #ffb8cb 55%, #ff93ad 100%) !important;
+    color: #5a1e2b !important; font-size: 13px !important; font-weight: 900 !important; letter-spacing: .2px;
+    box-shadow: 0 0 0 2px #fff6e2, 0 0 0 4px #ffc2d3, 0 4px 0 #a84457, 0 9px 20px rgba(0,0,0,.38) !important;
+    font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif !important;
+    animation: nfmResetFloat 3.2s ease-in-out infinite;
+}
+#nfm-root .nfm-reset:hover { transform: translateY(-1px) rotate(-1.5deg); filter: brightness(1.04); animation-play-state: paused; }
+#nfm-root .nfm-reset:active { transform: translateY(2px) scale(.98); box-shadow: 0 0 0 2px #fff6e2, 0 0 0 4px #ffc2d3, 0 2px 0 #a84457 !important; }
+#nfm-root .nfm-reset-ico { font-size: 17px; line-height: 1; }
+#nfm-root .nfm-reset-txt { line-height: 1; white-space: nowrap; }
+#nfm-root .nfm-reset .nfm-spark { position: absolute; font-style: normal; pointer-events: none; font-size: 13px; line-height: 1; }
+#nfm-root .nfm-reset .nfm-spark.s1 { top: -11px; right: -7px; animation: nfmTwinkle 1.6s ease-in-out infinite alternate; }
+#nfm-root .nfm-reset .nfm-spark.s2 { bottom: -10px; left: -7px; font-size: 12px; animation: nfmTwinkle 2.1s ease-in-out infinite alternate-reverse; }
+@keyframes nfmResetFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2.5px); } }
+@keyframes nfmTwinkle { from { transform: scale(.75) rotate(-10deg); opacity: .65; } to { transform: scale(1.2) rotate(12deg); opacity: 1; } }
+
+#nfm-root .nfm-reset-card { width: min(460px, 96vw); text-align: center; background: linear-gradient(180deg, #fffaf0, #ffeef2) !important; }
+#nfm-root .nfm-reset-card::before { border-color: rgba(214, 120, 150, .38) !important; }
+#nfm-root .nfm-reset-emoji { font-size: 30px; letter-spacing: 6px; margin-bottom: 4px; animation: nfmResetFloat 2.6s ease-in-out infinite; }
+#nfm-root .nfm-reset-card h2 { text-align: center; padding: 0 10px !important; margin-bottom: 8px !important; }
+#nfm-root .nfm-reset-card p { text-align: center; }
+#nfm-root .nfm-reset-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 14px; }
+#nfm-root .nfm-btn.nfm-btn-frill {
+    background: linear-gradient(180deg, #ffd0de, #ff8fa9) !important; color: #5a1e2b !important;
+    box-shadow: 0 0 0 2px #fff6e2, 0 4px 0 #a84457, 0 10px 20px rgba(180, 70, 100, .3) !important; border: 2px solid #b5485f !important;
+}
+#nfm-root .nfm-btn.nfm-btn-frill:hover { filter: brightness(1.05); }
+#nfm-root .nfm-undo-reset {
+    position: fixed; left: 14px; bottom: 240px; z-index: 2147482000;
+    padding: 9px 14px; border-radius: 999px; border: 2px solid #6b4525; cursor: pointer;
+    background: linear-gradient(#fff6e2, #ffe3ec); color: #5a1e2b; font-size: 12.5px; font-weight: 800;
+    box-shadow: 0 0 0 2px #fff6e2, 0 0 0 4px #ffc2d3, 0 4px 0 #a84457, 0 8px 18px rgba(0,0,0,.35);
+    font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+}
+#nfm-root .nfm-undo-reset:hover { filter: brightness(1.04); transform: translateY(-1px); }
+#nfm-root .nfm-undo-reset.pop { animation: nfmUndoPop .45s cubic-bezier(.2, 1.5, .4, 1) both; }
+@keyframes nfmUndoPop { from { opacity: 0; transform: translateY(10px) scale(.85); } to { opacity: 1; transform: none; } }
+@media (max-width: 900px) {
+    #nfm-root .nfm-reset { width: 42px !important; height: 42px; padding: 0 !important; border-radius: 13px !important; box-shadow: 0 0 0 2px #fff6e2, 0 0 0 4px #ffc2d3, 0 4px 0 #a84457, 0 8px 18px rgba(0,0,0,.35) !important; }
+    #nfm-root .nfm-reset-txt { display: none; }
+    #nfm-root .nfm-undo-reset { left: 8px; bottom: 300px; }
+}
+html.nfm-mobile #nfm-root .nfm-reset { width: 42px !important; height: 42px; padding: 0 !important; border-radius: 13px !important; }
+html.nfm-mobile #nfm-root .nfm-reset-txt { display: none; }
+html.nfm-mobile #nfm-root .nfm-undo-reset { left: 8px; bottom: 300px; }
+
+/* ======================= painéis Settings / Saves / Informações com o mesmo tema ======================= */
+.nfm-plain-panel {
+    display: flex !important; flex-direction: column !important; gap: 8px !important;
+    background: #f6e7c8 !important; color: #3b2a18 !important;
+    border: 2px solid #6b4525 !important; border-right: 0 !important; border-radius: 16px 0 0 16px !important;
+    box-shadow: -10px 14px 36px rgba(0,0,0,.5), inset 0 0 0 2px rgba(255,255,255,.35) !important;
+    padding: 8px 10px 12px !important; overflow-y: auto !important; opacity: 1 !important;
+    -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+    font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif !important;
+}
+html.nfm-panel-closed .nfm-plain-panel { display: none !important; }
+.nfm-plain-panel > .nfm-cat-head { position: sticky !important; top: -8px !important; background: #f6e7c8 !important; color: #6b3a12 !important; border-bottom: 1px solid #d9bb84 !important; border-radius: 8px 8px 0 0; }
+.nfm-plain-panel .nfm-cat-close { background: #e9cf9c !important; color: #5a3a22 !important; }
+.nfm-plain-panel * { color: #3b2a18 !important; }
+.nfm-plain-panel .text-red-600 { color: #a8362a !important; }
+.nfm-plain-panel .bg-gray-300, .nfm-plain-panel .bg-gray-200, .nfm-plain-panel .bg-gray-100 { background: #fff7e6 !important; }
+.nfm-plain-panel .border-black, .nfm-plain-panel .border { border-color: #d9bb84 !important; }
+.nfm-plain-panel select, .nfm-plain-panel input[type="file"] {
+    background: #fffdf6 !important; border: 2px solid #e0c896 !important; border-radius: 9px !important; color: #3b2a18 !important;
+    font-size: 12.5px !important; padding: 3px 6px !important; height: auto !important;
+}
+.nfm-plain-panel select:focus { outline: none !important; border-color: #e0a800 !important; box-shadow: 0 0 0 3px rgba(247,201,72,.3) !important; }
+.nfm-plain-panel button {
+    border-radius: 9px !important; border: 1px solid #b9945a !important; font-weight: 800 !important;
+    transition: transform .08s ease, filter .12s ease !important; cursor: pointer !important;
+}
+.nfm-plain-panel button:hover { filter: brightness(.97); transform: translateY(-1px); }
+.nfm-plain-panel button:active { transform: translateY(1px); }
+.nfm-plain-panel button.bg-green-500, .nfm-plain-panel button.bg-green-400 { background: linear-gradient(#a8e08f, #7bc96f) !important; color: #1f3d17 !important; }
+.nfm-plain-panel button.bg-blue-400 { background: linear-gradient(#a9d8ff, #7db8f0) !important; color: #123049 !important; }
+.nfm-plain-panel button.bg-red-400 { background: linear-gradient(#ffb3a8, #f08d7d) !important; color: #4a160f !important; }
+.nfm-plain-panel button.bg-gray-400, .nfm-plain-panel button.bg-gray-300 { background: linear-gradient(#f3e3c3, #e3cda2) !important; color: #4a3117 !important; }
+.nfm-plain-panel input[type="range"] { accent-color: #e0a800 !important; }
